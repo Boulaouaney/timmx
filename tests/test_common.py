@@ -11,6 +11,19 @@ def test_verify_outputs_accepts_matching_output() -> None:
     verify_outputs(expected, expected.numpy(), backend="test")
 
 
+def test_verify_outputs_accepts_tiny_and_zero_outputs() -> None:
+    # Untrained TinyNeXt and EMOv2 can produce logits this small.
+    expected = torch.tensor([[1e-12, -2e-12], [1e-30, -2e-30], [0.0, 0.0]])
+    verify_outputs(expected, expected.numpy(), backend="test")
+
+
+@pytest.mark.parametrize("scale", [-1.0, 0.0])
+def test_verify_outputs_rejects_reversed_or_lost_tiny_output(scale: float) -> None:
+    expected = torch.tensor([[1e-30, -2e-30]])
+    with pytest.raises(ExportError, match="diverges"):
+        verify_outputs(expected, scale * expected.numpy(), backend="test")
+
+
 def test_verify_outputs_reshapes_flat_output() -> None:
     expected = torch.randn(1, 4)
     verify_outputs(expected, expected.numpy().flatten().tolist(), backend="test")
