@@ -50,12 +50,13 @@ TensorRT requires CUDA and must be installed separately:
 pip install tensorrt  # Linux/Windows with CUDA only
 ```
 
-> **Note:** timmx tracks the latest release of every dependency and is only tested
-> against those (`torch>=2.13`). `coremltools` has no Python 3.14 wheels yet, so the
-> `coreml` extra needs Python `<=3.13`. `litert-torch` currently pins `torch<2.14`, so
-> installing the `litert` extra holds torch one release back; it also has no Windows or
-> Python 3.14 wheels. `coreai-core` ships wheels only for macOS 26+ (arm64) and manylinux
-> x86_64.
+timmx requires `timm>=1.0.32` and `torch>=2.14`. Some extras have additional requirements.
+
+- **LiteRT** supports Python 3.11–3.14 on Linux x86_64 and macOS arm64. Its dependency
+  on `xdsl` currently limits fresh installs to torch 2.14.x and, if installed together,
+  ExecuTorch 1.5.x. Use separate environments if you also need ExecuTorch 1.6.
+- **Core ML** requires Python 3.11–3.13 because `coremltools` lacks Python 3.14 wheels.
+- **Core AI** ships wheels for macOS 26+ arm64 and manylinux x86_64.
 
 Check which backends are available:
 
@@ -649,7 +650,8 @@ uv run timmx export torchscript resnet18 \
 Grayscale TorchScript export behaves the same as ONNX here: `--in-chans` is currently limited to
 `1` or `3`, and RGB mean/std values are averaged down to one channel for `--in-chans 1`.
 
-Use `torch.jit.script` instead of the default `trace`:
+For legacy deployments that need `torch.jit.script`, use Python 3.11–3.13. PyTorch
+warns that scripting is unsupported on Python 3.14 and later. Tracing is the default.
 
 ```bash
 uv run timmx export torchscript resnet18 \

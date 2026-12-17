@@ -170,9 +170,9 @@ Runtime nuance:
   cosine -0.02 in f16, 1.0 in f32.
 - For `litert`, supported modes are `fp32`, `fp16`, `dynamic-int8`, and `int8`. `fp16` and
   `dynamic-int8` are post-training weight quantization of the saved `.tflite` via
-  `ai-edge-quantizer` (no calibration); `int8` is static PT2E quantization (per-channel by
+  `litert-quantizer` (no calibration); `int8` is static PT2E quantization (per-channel by
   default, `--no-per-channel` for per-tensor) and needs calibration data. `int8` models have
-  int8 input and output tensors (full-integer, like ai-edge-quantizer's own static recipe).
+  int8 input and output tensors (full-integer).
   There is no `--dynamic-batch` (litert-torch cannot lower a symbolic batch), but the TFLite
   interpreter can `resize_tensor_input()` at runtime for convolutional models.
 - For `coreml`, `--half`/`--int8`/`--int4` are mutually exclusive weight quantization flags.
@@ -280,22 +280,22 @@ Core dependencies (`timm`, `torch`, `typer`, `rich`, `numpy`) are in `[project.d
 deps are optional extras in `[project.optional-dependencies]`: `onnx`, `openvino`, `coreml`, `coreai`,
 `litert`, `ncnn`, `executorch`.
 TensorRT cannot be resolved cross-platform (CUDA-only wheels) so it is not an extra — users install it
-directly with `pip install tensorrt`. Core requires `torch>=2.13` and Python `>=3.11,<3.15`.
+directly with `pip install tensorrt`. Core requires `timm>=1.0.32`, `torch>=2.14` and Python `>=3.11,<3.15`.
 
 Version policy: support only what CI tests. CI installs the committed `uv.lock`, which Dependabot
 refreshes weekly, so every dependency is tested at its latest resolvable version. The floors in
 `pyproject.toml` are the versions the last release's CI ran with (raise them at each release) and
 there are no upper bounds beyond those upstream forces. Never add version-conditional compatibility
 code: when an upstream release breaks a backend, fix forward or drop the backend.
-`[tool.uv] override-dependencies` lifts litert-torch's conservative pins (`torch<2.14`, and
-`typing-extensions<4.13` via xdsl, which blocks `onnx>=1.22`) for dev/CI only. pip users get what
-litert-torch allows, so the torch floor stays one release behind the latest while litert-torch
-lags (it has trailed each torch release by 1 to 13 weeks).
+`[tool.uv] override-dependencies` lifts the `typing-extensions<4.13` cap from LiteRT's
+`xdsl==0.28.0` dependency for dev/CI only. Torch 2.15 needs `typing-extensions>=4.13`,
+so keep the torch and ExecuTorch floors compatible with 2.14 and 1.5 respectively until
+the LiteRT dependency chain allows newer versions. LiteRT Torch 0.11.1 also requires
+`typer<0.29` in the combined lock.
 
 Platform gaps: `coremltools` has no Python 3.14 wheels yet, so the `coreml` extra needs Python
 `<=3.13`; `coreai-core` only builds for macOS 26+ arm64
-and manylinux x86_64; `litert-converter` and `ai-edge-tensorflow` have no Windows or Python 3.14
-wheels, so the `litert` extra needs Python `<=3.13` on Linux x86_64 or macOS arm64.
+and manylinux x86_64. The `litert` extra supports Python 3.11–3.14 on Linux x86_64 or macOS arm64.
 
 Known CI flake: the `windows-latest` job intermittently dies with `Windows fatal exception: code
 0xc000001d` (illegal instruction) inside an OpenVINO `infer` call, on runs that do not touch
