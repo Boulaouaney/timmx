@@ -2956,7 +2956,7 @@ requires-dist = [
     { name = "rich" },
     { name = "scikit-learn", marker = "extra == 'coreml'" },
     { name = "timm", specifier = ">=1.0.32" },
-    { name = "torch", specifier = ">=2.14" },
+    { name = "torch", specifier = ">=2.14,<2.16" },
     { name = "typer" },
 ]
 provides-extras = ["coreai", "coreml", "executorch", "litert", "ncnn", "onnx", "openvino"]
