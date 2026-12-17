@@ -137,7 +137,7 @@ Runtime nuance:
   Engine rejects float32 I/O ("F32 I/Os not supported for this ANE architecture" on an M1), and
   casts at the boundary (the TensorRT `_HalfIO` approach) silently fall back to the GPU. Only fp16
   graphs reach the Neural Engine, and only when the app asks for it; the default specialization
-  stays on the GPU. `_neural_engine_options()` builds that request
+  stays on the GPU. `_verification_options()` builds that request
   (`SpecializationOptions.from_preferred_compute_unit_kind(ComputeUnitKind.neural_engine())`) and
   returns `None` when `SpecializationOptions.is_supported()` is False: the in-package runtime used
   before macOS 27 (CI's `macos-26-arm64` VM) fails any load that is given options ("Failed to load
@@ -192,7 +192,9 @@ Runtime nuance:
   neuralnetwork uses `quantize_weights()` (`linear` for fp16, `linear_symmetric` for int8);
   mlprogram uses `linear_quantize_weights()` (per-channel int8) and `palettize_weights()`
   (k-means int4, needs scikit-learn). `--half` is a no-op on mlprogram (already fp16). Per-tensor
-  int4 palettization is lossy (cosine ~0.98 on resnet18); the verify print is the safeguard.
+  int4 palettization is very lossy, and verification (one random-noise input) can miss it: resnet18
+  passes with cosine 0.98 but keeps its top-1 on 6 of 24 photo crops (23 with `--int8`). vit_small
+  and efficientnet_b0 fail verification.
 - For `litert`, `--nhwc-input` exposes the first model input as NHWC (channel-last).
 - Known test caveat: with every extra installed, the two `litert` static-int8 tests can fail in a
   full in-process `pytest` run with `No module named 'litert_converter.mlir.dialects.quant'`
