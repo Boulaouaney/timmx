@@ -243,6 +243,38 @@ uv run timmx export coreai vit_small_patch16_224 \
   --output ./artifacts/vit_small_fp16.aimodel
 ```
 
+`--verify-compute-units auto|cpu|gpu|neural-engine` only affects verification, not the saved
+asset. `cpu` is CPU-only; the GPU and Neural Engine settings are preferences, not guarantees.
+`neural-engine` requires `--half`. `auto` keeps the runtime default for float32 and requests
+the Neural Engine for float16 when supported. If the Python package picks its bundled runtime,
+set `USE_OS_COREAI=1` **before** Python starts to use the macOS 27+ system runtime:
+
+```bash
+USE_OS_COREAI=1 uv run timmx export coreai resnet18 --pretrained --half \
+  --verify-compute-units gpu --output ./artifacts/resnet18_gpu_check.aimodel
+```
+
+`--image-input --normalize` accepts a single BGRA32 pixel buffer at the model's resolution
+instead of a tensor. The model drops alpha, converts to RGB, scales by 1/255 and applies timm's
+normalization (or `--mean` / `--std`). Requires an RGB model and batch 1. Verification uses a PIL
+image with the same RGB bytes as the PyTorch reference.
+
+```bash
+uv run timmx export coreai resnet18 --pretrained --image-input --normalize \
+  --output ./artifacts/resnet18_image.aimodel
+```
+
+Weight compression via [coreai-opt](https://github.com/apple/coreai-optimization) is independent
+of `--half`: choose **one** of `--int8` (per-channel weight quantization) or `--int4` (4-bit
+k-means palettes, needs a C++ compiler on first use). Both require a static batch, need no
+calibration and leave unsupported layers uncompressed. Neither implies integer compute or a
+speedup. Check accuracy on your own images, especially for `--int4`.
+
+```bash
+uv run timmx export coreai resnet18 --pretrained --half --int8 \
+  --output ./artifacts/resnet18_w8.aimodel
+```
+
 > **Note:** always load a `--half` asset with options. On an M1 with macOS 27,
 > `AIModel.load(path)` without them fails in the Neural Engine driver, while
 > `SpecializationOptions.default()` (GPU) and the Neural Engine preference both work.

@@ -156,10 +156,15 @@ Runtime nuance:
   with options: on an M1 (macOS 27.0 to 27.2, coreai-core 1.0.0b3) `AIModel.load(path)` without any
   fails in `aned` (`DoProgramCreate failed`, `0xe00002bd` on 27.0.1, `0xe00002e2` on 27.2, also
   after a reboot), while `SpecializationOptions.default()` (GPU) and the Neural Engine preference
-  both load them, and fp32 assets load fine without options. That is why the `--half` test uses
-  `_neural_engine_options()`.
+  both load them, and fp32 assets load fine without options. `_verification_options()` keeps this default for `--half`;
+  `--verify-compute-units cpu|gpu|neural-engine` requires the macOS 27+ system runtime (if uv
+  selects the bundled runtime, start with `USE_OS_COREAI=1`). GPU and NE are preferences.
   Verification runs `asyncio.run()` on a worker thread so it also works under a running event loop
   (Jupyter).
+- Core AI `--image-input` requires `--normalize`, RGB and batch 1. The runtime feeds PIL images as
+  BGRA32 bytes (HWC); convert to contiguous NCHW RGB before normalization or torch.export can emit
+  unsupported `as_strided`. `--int8` (weight-only) and `--int4` (k-means palettization) use
+  `coreai-opt` with static batch, independently of `--half`. Capture the fp32 reference first.
 - For `openvino`, `--output` must be an `.xml` path (the `.bin` is written alongside); `--fp16`
   (default `True`) compresses weights via `ov.save_model(compress_to_fp16=...)`; `--dynamic-batch`
   sets the batch dim to `-1`; verification (`_verify_ir`) compiles the IR on the OpenVINO `CPU`
