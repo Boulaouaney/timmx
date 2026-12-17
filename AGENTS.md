@@ -125,7 +125,8 @@ Runtime nuance:
   ..., input_names=["input"], output_names=["output"], entrypoint_name="main")` → `to_coreai()`,
   which returns an already-optimized program (coreai-torch 0.4.3 removed `optimize()`). The decomp
   table matters: it keeps composite ops (SDPA, `instance_norm`, `pixel_shuffle`) intact for the
-  runtime. `--dynamic-batch` requires `--batch-size >= 2` and then
+  runtime. `_adaptive_avg_pool2d()` overrides one entry: torch's own decomposition adds an
+  unsupported `as_strided` to 1x1 pooling of channels-last tensors (ConvNeXt, DaViT, MaxViT). `--dynamic-batch` requires `--batch-size >= 2` and then
   accepts any batch size at runtime (no upper bound to plan for, unlike Core ML/ExecuTorch).
   Verification is macOS-only — `coreai.runtime` is async (`await AIModel.load(path)`, then
   `await function({...})`), so it runs under `asyncio.run()`; conversion itself works on Linux, but

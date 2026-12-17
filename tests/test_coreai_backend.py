@@ -217,6 +217,13 @@ def test_export_coreai_normalize_softmax_matches_wrapped_pytorch(tmp_path: Path)
     np.testing.assert_allclose(actual.sum(axis=-1), np.ones(2), atol=1e-4, rtol=0)
 
 
+def test_channels_last_pooling_converts(tmp_path: Path) -> None:
+    """ConvNeXt pools a channels-last tensor, which torch decomposes into an unsupported op."""
+    output_path = tmp_path / "convnext.aimodel"
+    CoreAIBackend().create_command()(**_build_kwargs(output_path, model_name="convnext_atto"))
+    assert output_path.is_dir()
+
+
 @pytest.mark.parametrize(
     ("options", "message"),
     [
