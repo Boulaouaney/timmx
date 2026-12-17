@@ -46,7 +46,7 @@ ENTRYPOINT = "main"
 # coreai is first imported, so a call inside the export would be too late for some callers.
 if (
     platform.system() == "Darwin"
-    and int(platform.mac_ver()[0].split(".")[0]) >= 27
+    and int((platform.mac_ver()[0] or "0").split(".")[0]) >= 27
     and "USE_LOCAL_COREAI" not in os.environ
 ):
     os.environ.setdefault("USE_OS_COREAI", "1")

@@ -1,5 +1,7 @@
 import asyncio
+import os
 import platform
+import runpy
 from pathlib import Path
 
 import numpy as np
@@ -262,3 +264,15 @@ def test_explicit_compute_preference_requires_supported_runtime(monkeypatch):
     with pytest.raises(ConfigurationError, match="USE_OS_COREAI"):
         coreai_backend._verification_options(coreai_backend.ComputeUnits.gpu, True)
     assert coreai_backend._verification_options(coreai_backend.ComputeUnits.auto, True) is None
+
+
+@pytest.mark.parametrize(("version", "expected"), [("27.2.1", "1"), ("26.4", None), ("", None)])
+def test_system_runtime_is_selected_from_macos_27(monkeypatch, version, expected):
+    # setenv first, so that monkeypatch also undoes what the module sets.
+    for name in ("USE_OS_COREAI", "USE_LOCAL_COREAI"):
+        monkeypatch.setenv(name, "")
+        monkeypatch.delenv(name)
+    monkeypatch.setattr(platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(platform, "mac_ver", lambda: (version, ("", "", ""), ""))
+    runpy.run_path(coreai_backend.__file__)
+    assert os.environ.get("USE_OS_COREAI") == expected
