@@ -119,12 +119,6 @@ class CoreMLBackend(ExportBackend):
                 bool,
                 typer.Option("--int8", help="Quantize weights to 8-bit (linear, per-channel)."),
             ] = False,
-            int4: Annotated[
-                bool,
-                typer.Option(
-                    "--int4", help="Palettize weights to 4-bit (k-means, mlpackage only)."
-                ),
-            ] = False,
             normalize: NormalizeOpt = False,
             softmax: SoftmaxOpt = False,
             mean: MeanOpt = None,
@@ -197,12 +191,8 @@ class CoreMLBackend(ExportBackend):
                     "--dynamic-batch with --source torch-export requires "
                     "--batch-size >= 2 for stable symbolic shape capture."
                 )
-            if sum([half, int8, int4]) > 1:
-                raise ConfigurationError(
-                    "Only one of --half, --int8, --int4 can be specified at a time."
-                )
-            if int4 and convert_to != ConvertTo.mlprogram:
-                raise ConfigurationError("--int4 is only supported with --convert-to mlprogram.")
+            if half and int8:
+                raise ConfigurationError("--half and --int8 are mutually exclusive.")
 
             ct = _import_coremltools()
 
@@ -295,7 +285,7 @@ class CoreMLBackend(ExportBackend):
             except Exception as exc:
                 raise ExportError(f"Failed to name Core ML inputs/outputs: {exc}") from exc
 
-            bits = 4 if int4 else 8 if int8 else 16 if half else 32
+            bits = 8 if int8 else 16 if half else 32
             if bits < 32:
                 is_mlprogram = convert_to == ConvertTo.mlprogram
                 try:
@@ -490,20 +480,14 @@ def _quantize_weights(coreml_model: object, *, bits: int, is_mlprogram: bool, ct
 
     import coremltools.optimize.coreml as cto
 
-    if bits == 8:
-        # mlprogram int8: per-channel symmetric linear quantization
-        op_config = cto.OpLinearQuantizerConfig(
-            mode="linear_symmetric", dtype="int8", granularity="per_channel", weight_threshold=512
-        )
-        console.print("[bold]Quantizing weights to 8-bit (linear symmetric, per-channel)...[/bold]")
-        return cto.linear_quantize_weights(
-            coreml_model, cto.OptimizationConfig(global_config=op_config)
-        )
-
-    # mlprogram int4: k-means palettization (4-bit LUT); needs scikit-learn
-    op_config = cto.OpPalettizerConfig(mode="kmeans", nbits=bits, weight_threshold=512)
-    console.print(f"[bold]Palettizing weights to {bits}-bit (k-means)...[/bold]")
-    return cto.palettize_weights(coreml_model, cto.OptimizationConfig(global_config=op_config))
+    # mlprogram int8: per-channel symmetric linear quantization
+    op_config = cto.OpLinearQuantizerConfig(
+        mode="linear_symmetric", dtype="int8", granularity="per_channel", weight_threshold=512
+    )
+    console.print("[bold]Quantizing weights to 8-bit (linear symmetric, per-channel)...[/bold]")
+    return cto.linear_quantize_weights(
+        coreml_model, cto.OptimizationConfig(global_config=op_config)
+    )
 
 
 def _import_coremltools() -> object:

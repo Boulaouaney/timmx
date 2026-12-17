@@ -45,7 +45,7 @@ StdOpt = Annotated[
 
 DEFAULT_INPUT_SIZE = (3, 224, 224)
 # Exports whose outputs are less similar than this to PyTorch fail --verify. Loose enough for
-# int8/int4 quantization noise (typically > 0.99), strict enough to catch broken graphs.
+# int8 quantization noise (typically > 0.99), strict enough to catch broken graphs.
 VERIFY_MIN_COSINE = 0.9
 DEFAULT_MEAN = (0.485, 0.456, 0.406)
 DEFAULT_STD = (0.229, 0.224, 0.225)

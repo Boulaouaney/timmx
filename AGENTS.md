@@ -189,13 +189,12 @@ Runtime nuance:
   int8 input and output tensors (full-integer).
   There is no `--dynamic-batch` (litert-torch cannot lower a symbolic batch), but the TFLite
   interpreter can `resize_tensor_input()` at runtime for convolutional models.
-- For `coreml`, `--half`/`--int8`/`--int4` are mutually exclusive weight quantization flags.
-  neuralnetwork uses `quantize_weights()` (`linear` for fp16, `linear_symmetric` for int8);
-  mlprogram uses `linear_quantize_weights()` (per-channel int8) and `palettize_weights()`
-  (k-means int4, needs scikit-learn). `--half` is a no-op on mlprogram (already fp16). Per-tensor
-  int4 palettization is very lossy, and verification (one random-noise input) can miss it: resnet18
-  passes with cosine 0.98 but keeps its top-1 on 6 of 24 photo crops (23 with `--int8`). vit_small
-  and efficientnet_b0 fail verification.
+- For `coreml`, `--half`/`--int8` are mutually exclusive weight quantization flags. neuralnetwork
+  uses `quantize_weights()` (`linear` for fp16, `linear_symmetric` for int8); mlprogram uses
+  `linear_quantize_weights()` (per-channel int8). `--half` is a no-op on mlprogram (already fp16).
+  `--int4` (per-tensor palettes) was removed after 0.12.0 as too lossy: resnet18 kept its top-1 on 6
+  of 24 photo crops (23 with `--int8`) and still passed verification on random noise, vit_small and
+  efficientnet_b0 failed it.
 - For `litert`, `--nhwc-input` exposes the first model input as NHWC (channel-last).
 - Known test caveat: with every extra installed, the two `litert` static-int8 tests can fail in a
   full in-process `pytest` run with `No module named 'litert_converter.mlir.dialects.quant'`

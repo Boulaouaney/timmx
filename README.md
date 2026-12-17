@@ -335,14 +335,6 @@ uv run timmx export coreml resnet18 \
   --int8 \
   --output ./artifacts/resnet18_int8.mlpackage
 
-# 4-bit k-means quantization (mlpackage only)
-uv run timmx export coreml resnet18 \
-  --pretrained \
-  --convert-to mlprogram \
-  --compute-precision float16 \
-  --int4 \
-  --output ./artifacts/resnet18_int4.mlpackage
-
 # fp16 weight quantization (neuralnetwork)
 uv run timmx export coreml resnet18 \
   --pretrained \
@@ -357,10 +349,6 @@ uv run timmx export coreml resnet18 \
   --int8 \
   --output ./artifacts/resnet18_int8.mlmodel
 ```
-
-> `--int4` palettizes weights with per-tensor k-means and is very lossy. Pretrained ResNet-18 kept its
-> top prediction on only 6 of 24 photo crops (23 with `--int8`), and the `verify:` line still passed.
-> Prefer `--int8`, or test on your own images before shipping it.
 
 #### Image input and Xcode preview
 
