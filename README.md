@@ -358,8 +358,9 @@ uv run timmx export coreml resnet18 \
   --output ./artifacts/resnet18_int8.mlmodel
 ```
 
-> `--int4` palettizes weights with per-tensor k-means and is lossy (cosine similarity around
-> `0.98` on ResNet-18). Check the `verify:` line printed after export before shipping it.
+> `--int4` palettizes weights with per-tensor k-means and is very lossy. Pretrained ResNet-18 kept its
+> top prediction on only 6 of 24 photo crops (23 with `--int8`), and the `verify:` line still passed.
+> Prefer `--int8`, or test on your own images before shipping it.
 
 #### Image input and Xcode preview
 

@@ -218,7 +218,9 @@ class CoreAIBackend(ExportBackend):
                 try:
                     # get_decomp_table() keeps composite ops (SDPA, instance_norm, pixel_shuffle)
                     # intact so the Core AI runtime can pick its own kernels for them.
-                    return program.run_decompositions(coreai_torch.get_decomp_table())
+                    table = coreai_torch.get_decomp_table()
+                    table[torch.ops.aten.adaptive_avg_pool2d.default] = _adaptive_avg_pool2d
+                    return program.run_decompositions(table)
                 except Exception as exc:
                     raise ExportError(f"torch.export decomposition failed: {exc}") from exc
 
@@ -285,6 +287,16 @@ def _quantize_weights(model: torch.nn.Module, example_input: torch.Tensor) -> to
         raise ExportError("Core AI --int8 requires coreai-opt. Install 'timmx[coreai]'.") from exc
     except Exception as exc:
         raise ExportError(f"Core AI weight quantization failed: {exc}") from exc
+
+
+def _adaptive_avg_pool2d(x: torch.Tensor, output_size: list[int]) -> torch.Tensor:
+    """torch's decomposition minus the as_strided it adds to 1x1 pooling of channels-last tensors.
+
+    Core AI cannot convert as_strided, and ConvNeXt's final pooling is channels-last.
+    """
+    if list(output_size) == [1, 1]:
+        return x.mean((-2, -1), keepdim=True)
+    return torch._adaptive_avg_pool2d(x, output_size)
 
 
 def _set_fused_attn(model: torch.nn.Module, enabled: bool) -> None:
