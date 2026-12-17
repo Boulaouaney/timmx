@@ -243,6 +243,38 @@ uv run timmx export coreai vit_small_patch16_224 \
   --output ./artifacts/vit_small_fp16.aimodel
 ```
 
+`--verify-compute-units auto|cpu|gpu|neural-engine` only affects verification, not the saved
+asset. `cpu` is CPU-only; the GPU and Neural Engine settings are preferences, not guarantees.
+`neural-engine` requires `--half`. `auto` keeps the runtime default for float32 and requests
+the Neural Engine for float16 when supported. Choosing units needs macOS 27+, where timmx selects
+the system runtime by setting `USE_OS_COREAI=1`. If your own code imports `coreai` before `timmx`,
+set it yourself before Python starts:
+
+```bash
+uv run timmx export coreai resnet18 --pretrained --half \
+  --verify-compute-units gpu --output ./artifacts/resnet18_gpu_check.aimodel
+```
+
+`--image-input --normalize` accepts a single BGRA32 pixel buffer at the model's resolution
+instead of a tensor. The model drops alpha, converts to RGB, scales by 1/255 and applies timm's
+normalization (or `--mean` / `--std`). Requires an RGB model and batch 1. Verification uses a PIL
+image with the same RGB bytes as the PyTorch reference.
+
+```bash
+uv run timmx export coreai resnet18 --pretrained --image-input --normalize \
+  --output ./artifacts/resnet18_image.aimodel
+```
+
+`--int8` quantizes the weights per channel with
+[coreai-opt](https://github.com/apple/coreai-optimization), with or without `--half`. It needs a
+static batch and no calibration data, and leaves unsupported layers as they are. Verification runs
+a single random input, so check accuracy on your own images.
+
+```bash
+uv run timmx export coreai resnet18 --pretrained --half --int8 \
+  --output ./artifacts/resnet18_w8.aimodel
+```
+
 > **Note:** always load a `--half` asset with options. On an M1 with macOS 27,
 > `AIModel.load(path)` without them fails in the Neural Engine driver, while
 > `SpecializationOptions.default()` (GPU) and the Neural Engine preference both work.

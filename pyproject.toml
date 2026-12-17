@@ -40,7 +40,10 @@ Repository = "https://github.com/Boulaouaney/timmx"
 timmx = "timmx.cli:main"
 
 [project.optional-dependencies]
-coreai = ["coreai-torch>=0.4.3"]
+coreai = [
+  "coreai-opt>=0.5.0",
+  "coreai-torch>=0.4.4",
+]
 coreml = ["coremltools>=9.0", "scikit-learn"]
 executorch = ["executorch>=1.5"]
 litert = ["litert-quantizer>=0.12", "litert-torch>=0.11.1"]

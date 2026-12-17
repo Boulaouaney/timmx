@@ -1,5 +1,7 @@
 import asyncio
+import os
 import platform
+import runpy
 from pathlib import Path
 
 import numpy as np
@@ -45,7 +47,7 @@ def _build_kwargs(output_path: Path, **overrides: object) -> dict:
 def _run_asset(output_path: Path, x: torch.Tensor, *, neural_engine: bool = False) -> np.ndarray:
     from coreai.runtime import AIModel, NDArray
 
-    options = coreai_backend._neural_engine_options() if neural_engine else None
+    options = coreai_backend._verification_options(coreai_backend.ComputeUnits.auto, neural_engine)
 
     async def run() -> np.ndarray:
         model = await AIModel.load(output_path, options)
@@ -213,3 +215,64 @@ def test_export_coreai_normalize_softmax_matches_wrapped_pytorch(tmp_path: Path)
     actual = _run_asset(output_path, x)
     np.testing.assert_allclose(actual, wrapped(x).detach().numpy(), atol=1e-4, rtol=1e-4)
     np.testing.assert_allclose(actual.sum(axis=-1), np.ones(2), atol=1e-4, rtol=0)
+
+
+@pytest.mark.parametrize(
+    ("options", "message"),
+    [
+        ({"image_input": True}, "requires --normalize"),
+        ({"image_input": True, "normalize": True, "batch_size": 2}, "--batch-size 1"),
+        (
+            {"image_input": True, "normalize": True, "in_chans": 1, "input_size": (1, 32, 32)},
+            "3-channel",
+        ),
+        ({"int8": True, "dynamic_batch": True, "batch_size": 2}, "static batch"),
+        ({"verify_compute_units": "neural-engine"}, "requires --half"),
+    ],
+)
+def test_coreai_invalid_combinations(tmp_path, options, message):
+    with pytest.raises(ConfigurationError, match=message):
+        CoreAIBackend().create_command()(**_build_kwargs(tmp_path / "invalid.aimodel", **options))
+
+
+def test_image_input_is_unbatched_bgra_with_alpha_ignored():
+    bgra = torch.tensor([[[0, 51, 255, 42], [255, 102, 0, 1]]], dtype=torch.uint8)
+    rgb = coreai_backend._ImageInput(torch.nn.Identity(), torch.float32)(bgra)
+    torch.testing.assert_close(rgb, torch.tensor([[[[1.0, 0.0]], [[0.2, 0.4]], [[0.0, 1.0]]]]))
+
+
+@pytest.mark.parametrize("half", [False, True])
+def test_image_asset_verifies_against_rgb_reference(tmp_path, half):
+    output = tmp_path / "image.aimodel"
+    CoreAIBackend().create_command()(
+        **_build_kwargs(output, normalize=True, image_input=True, half=half)
+    )
+    assert output.is_dir()
+
+
+def test_int8_weights_are_packed(tmp_path):
+    output = tmp_path / "int8.aimodel"
+    CoreAIBackend().create_command()(**_build_kwargs(output, half=True, int8=True))
+    # Dense resnet18 fp16 weights alone take over 23 MB.
+    assert sum(p.stat().st_size for p in output.rglob("*") if p.is_file()) < 15_000_000
+
+
+def test_explicit_compute_preference_requires_supported_runtime(monkeypatch):
+    from coreai.runtime import SpecializationOptions
+
+    monkeypatch.setattr(SpecializationOptions, "is_supported", lambda: False)
+    with pytest.raises(ConfigurationError, match="USE_OS_COREAI"):
+        coreai_backend._verification_options(coreai_backend.ComputeUnits.gpu, True)
+    assert coreai_backend._verification_options(coreai_backend.ComputeUnits.auto, True) is None
+
+
+@pytest.mark.parametrize(("version", "expected"), [("27.2.1", "1"), ("26.4", None), ("", None)])
+def test_system_runtime_is_selected_from_macos_27(monkeypatch, version, expected):
+    # setenv first, so that monkeypatch also undoes what the module sets.
+    for name in ("USE_OS_COREAI", "USE_LOCAL_COREAI"):
+        monkeypatch.setenv(name, "")
+        monkeypatch.delenv(name)
+    monkeypatch.setattr(platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(platform, "mac_ver", lambda: (version, ("", "", ""), ""))
+    runpy.run_path(coreai_backend.__file__)
+    assert os.environ.get("USE_OS_COREAI") == expected

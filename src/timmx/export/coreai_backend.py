@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import platform
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from enum import StrEnum
 from pathlib import Path
 from typing import Annotated
 
@@ -38,6 +40,36 @@ from timmx.export.types import Device
 # coreai-torch names the converted graph "main" unless told otherwise; the runtime looks it up
 # by that name.
 ENTRYPOINT = "main"
+
+# coreai-core 1.0.0 mistakes PyPI installs for dev builds and then uses its bundled runtime, which
+# cannot target the Neural Engine (apple/coreai-optimization#202). It reads this variable when
+# coreai is first imported, so a call inside the export would be too late for some callers.
+if (
+    platform.system() == "Darwin"
+    and int((platform.mac_ver()[0] or "0").split(".")[0]) >= 27
+    and "USE_LOCAL_COREAI" not in os.environ
+):
+    os.environ.setdefault("USE_OS_COREAI", "1")
+
+
+class ComputeUnits(StrEnum):
+    auto = "auto"
+    cpu = "cpu"
+    gpu = "gpu"
+    neural_engine = "neural-engine"
+
+
+class _ImageInput(torch.nn.Module):
+    """Core AI bridges PIL images to unbatched BGRA bytes, not RGB tensors."""
+
+    def __init__(self, model: torch.nn.Module, dtype: torch.dtype):
+        super().__init__()
+        self.model = model
+        self.dtype = dtype
+
+    def forward(self, bgra: torch.Tensor) -> torch.Tensor:
+        rgb = bgra[:, :, :3].flip(2).permute(2, 0, 1).unsqueeze(0).contiguous()
+        return self.model(rgb.to(self.dtype) / 255)
 
 
 class CoreAIBackend(ExportBackend):
@@ -83,6 +115,26 @@ class CoreAIBackend(ExportBackend):
                     "(macOS 27+).",
                 ),
             ] = False,
+            int8: Annotated[
+                bool,
+                typer.Option(
+                    "--int8", help="Quantize weights to per-channel int8 (no calibration)."
+                ),
+            ] = False,
+            image_input: Annotated[
+                bool,
+                typer.Option(
+                    "--image-input",
+                    help="Accept one BGRA image instead of a tensor (requires --normalize).",
+                ),
+            ] = False,
+            verify_compute_units: Annotated[
+                ComputeUnits,
+                typer.Option(
+                    help="Verification only: use CPU or prefer GPU or Neural Engine. Auto requests "
+                    "the Neural Engine with --half, otherwise uses the runtime default."
+                ),
+            ] = ComputeUnits.auto,
             verify: Annotated[
                 bool,
                 typer.Option(help="Reload the saved asset and compare its output with PyTorch."),
@@ -99,7 +151,16 @@ class CoreAIBackend(ExportBackend):
                     "--dynamic-batch requires --batch-size >= 2 for stable symbolic shape capture."
                 )
 
+            if int8 and dynamic_batch:
+                raise ConfigurationError("--int8 requires a static batch for Core AI.")
+            if image_input and not normalize:
+                raise ConfigurationError("--image-input requires --normalize.")
+            if image_input and batch_size != 1:
+                raise ConfigurationError("--image-input requires --batch-size 1.")
+            if verify_compute_units == ComputeUnits.neural_engine and not half:
+                raise ConfigurationError("--verify-compute-units neural-engine requires --half.")
             coreai_torch = _import_coreai_torch()
+            options = _verification_options(verify_compute_units, half) if verify else None
 
             prep = prepare_export(
                 model_name=model_name,
@@ -118,9 +179,20 @@ class CoreAIBackend(ExportBackend):
                 std=std,
             )
 
-            # Computed first so --half can convert prep.model in place.
-            expected = reference_output(prep.model, prep.example_input) if verify else None
             model, example_input = prep.model, prep.example_input
+            image_types = None
+            if image_input:
+                # Core AI Torch uses the dialect enum; authoring.FourCC only exposes RGBA.
+                from coreai._compiler.dialects.coreai import FourCC
+                from coreai.authoring import ImageType
+
+                channels, height, width = prep.resolved_input_size
+                if channels != 3:
+                    raise ConfigurationError("--image-input requires a 3-channel RGB model.")
+                image_types = {"input": ImageType(FourCC.BGRA32, height, width)}
+                # Compare against the same byte-valued RGB pixels that verification will feed.
+                example_input = torch.randint_like(example_input, 256) / 255
+            expected = reference_output(model, example_input) if verify else None
             if half:
                 model, example_input = model.half(), example_input.half()
                 # create_timm_model's exportable=True turns timm's fused attention off (old ONNX
@@ -128,9 +200,20 @@ class CoreAIBackend(ExportBackend):
                 # runtime's kernel; without it macOS 27.0.1's Neural Engine runs ViT ~10x slower.
                 _set_fused_attn(model, True)
 
+            capture_input = example_input
+            if image_input:
+                capture_input = torch.zeros(
+                    (height, width, 4), dtype=torch.uint8, device=example_input.device
+                )
+
             def capture() -> torch.export.ExportedProgram:
+                capture_model = model
+                if int8:
+                    capture_model = _quantize_weights(model, example_input)
+                if image_input:
+                    capture_model = _ImageInput(capture_model, example_input.dtype)
                 program = capture_program(
-                    model, example_input, dynamic_shapes=batch_dynamic_shapes(dynamic_batch)
+                    capture_model, capture_input, dynamic_shapes=batch_dynamic_shapes(dynamic_batch)
                 )
                 try:
                     # get_decomp_table() keeps composite ops (SDPA, instance_norm, pixel_shuffle)
@@ -152,6 +235,7 @@ class CoreAIBackend(ExportBackend):
                     .add_exported_program(
                         exported_program,
                         input_names=["input"],
+                        input_image_types=image_types,
                         output_names=["output"],
                         entrypoint_name=ENTRYPOINT,
                     )
@@ -166,7 +250,13 @@ class CoreAIBackend(ExportBackend):
                 raise ExportError(f"Failed to save Core AI asset: {exc}") from exc
 
             if verify:
-                _verify_asset(prep.output_path, example_input, expected, neural_engine=half)
+                _verify_asset(
+                    prep.output_path,
+                    example_input,
+                    expected,
+                    options=options,
+                    image_input=image_input,
+                )
 
             return prep.output_path
 
@@ -183,6 +273,20 @@ def _import_coreai_torch() -> object:
     return coreai_torch
 
 
+def _quantize_weights(model: torch.nn.Module, example_input: torch.Tensor) -> torch.nn.Module:
+    """Finalize int8 weights as Core AI ops before torch.export capture."""
+    try:
+        from coreai_opt.quantization import Quantizer, QuantizerConfig
+
+        quantizer = Quantizer(model, QuantizerConfig.presets.w8())
+        quantizer.prepare((example_input,))
+        return quantizer.finalize()
+    except ImportError as exc:
+        raise ExportError("Core AI --int8 requires coreai-opt. Install 'timmx[coreai]'.") from exc
+    except Exception as exc:
+        raise ExportError(f"Core AI weight quantization failed: {exc}") from exc
+
+
 def _set_fused_attn(model: torch.nn.Module, enabled: bool) -> None:
     for module in model.modules():
         if hasattr(module, "fused_attn"):
@@ -197,31 +301,44 @@ def _has_sdpa_over_4d(program: torch.export.ExportedProgram) -> bool:
     )
 
 
-def _neural_engine_options() -> object | None:
-    """Load options preferring the Neural Engine, or None where the runtime takes no preference.
+def _verification_options(units: ComputeUnits, half: bool) -> object | None:
+    from coreai.runtime import SpecializationOptions
 
-    The Neural Engine only runs float16 graphs, and the default specialization does not pick it.
-    The in-package runtime used before macOS 27 (`is_supported()` is False) fails any load that
-    is given options.
-    """
-    from coreai.runtime import ComputeUnitKind, SpecializationOptions
-
-    if not SpecializationOptions.is_supported():
+    if units == ComputeUnits.auto and not half:
         return None
-    return SpecializationOptions.from_preferred_compute_unit_kind(ComputeUnitKind.neural_engine())
+    if not SpecializationOptions.is_supported():
+        if units != ComputeUnits.auto:
+            raise ConfigurationError(
+                "--verify-compute-units requires the macOS 27+ system runtime "
+                "(set USE_OS_COREAI=1 before starting Python)."
+            )
+        if platform.system() == "Darwin":
+            console.print(
+                "[bold yellow]note:[/bold yellow] verifying without the Neural Engine, which needs "
+                "the macOS 27+ system runtime (set USE_OS_COREAI=1 before starting Python)."
+            )
+        return None
+
+    from coreai.runtime import ComputeUnitKind
+
+    if units == ComputeUnits.cpu:
+        return SpecializationOptions.cpu_only()
+    unit = ComputeUnitKind.gpu() if units == ComputeUnits.gpu else ComputeUnitKind.neural_engine()
+    console.print(
+        f"[dim]verify: requesting {'GPU' if units == ComputeUnits.gpu else 'Neural Engine'}[/dim]"
+    )
+    return SpecializationOptions.from_preferred_compute_unit_kind(unit)
 
 
 def _verify_asset(
-    output_path: Path, example_input: torch.Tensor, expected: torch.Tensor, *, neural_engine: bool
+    output_path: Path,
+    example_input: torch.Tensor,
+    expected: torch.Tensor,
+    *,
+    options: object | None,
+    image_input: bool,
 ) -> None:
-    """Reload the asset and, on macOS, run it against the PyTorch reference.
-
-    With `neural_engine` the runtime is asked to prefer the Neural Engine.
-
-    The Core AI runtime only executes on Apple platforms (loading an asset on Linux fails with
-    an opaque "No such file or directory"), so elsewhere we can only check that what we wrote
-    reads back as a valid asset.
-    """
+    """Reload the asset and, on macOS, run it against the PyTorch reference."""
     try:
         from coreai.authoring import AIModelAsset
 
@@ -232,25 +349,26 @@ def _verify_asset(
         # A worker thread has no running event loop, so asyncio.run() also works when the
         # caller is inside one (Jupyter, async code).
         with ThreadPoolExecutor(max_workers=1) as pool:
-            run = _run_asset(output_path, example_input, neural_engine)
+            run = _run_asset(output_path, example_input, options, image_input)
             actual = pool.submit(asyncio.run, run).result()
     except Exception as exc:
         raise ExportError(f"Saved Core AI asset failed verification: {exc}") from exc
     verify_outputs(expected, actual, backend="Core AI")
 
 
-async def _run_asset(output_path: Path, example_input: torch.Tensor, neural_engine: bool) -> object:
+async def _run_asset(
+    output_path: Path, example_input: torch.Tensor, options: object | None, image_input: bool
+) -> object:
     from coreai.runtime import AIModel, NDArray
 
-    options = _neural_engine_options() if neural_engine else None
-    if neural_engine:
-        console.print(
-            "[dim]verify: requesting the Neural Engine[/dim]"
-            if options is not None
-            else "[dim]verify: this Core AI runtime takes no compute unit preference (needs "
-            "macOS 27), running with its default[/dim]"
-        )
+    x = example_input.detach().cpu()
+    if image_input:
+        from PIL import Image
+
+        feed = Image.fromarray((x[0].permute(1, 2, 0) * 255).round().byte().numpy())
+    else:
+        feed = NDArray(x)
     model = await AIModel.load(output_path, options)
     function = model.load_function(ENTRYPOINT)
-    outputs = await function({"input": NDArray(example_input.detach().cpu())})
+    outputs = await function({"input": feed})
     return outputs["output"].numpy()
