@@ -41,7 +41,7 @@ timmx = "timmx.cli:main"
 
 [project.optional-dependencies]
 coreai = [
-  "coreai-opt[coreai]>=0.5.0",
+  "coreai-opt>=0.5.0",
   "coreai-torch>=0.4.4",
 ]
 coreml = ["coremltools>=9.0", "scikit-learn"]

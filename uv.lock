@@ -336,14 +336,6 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/7f/f4/6e8f2498c0719bcc764aa1a03ecf48470c2b5411d134dc809c478f0ebbdf/coreai_opt-0.5.0-py3-none-any.whl", hash = "sha256:d138408fc6cc81c04bf0b221c1b371e1f1c79b9ee2d148b2005912bf0e1bd3c4", size = 427044, upload-time = "2026-11-20T00:25:28.313Z" },
 ]
 
-[package.optional-dependencies]
-coreai = [
-    { name = "coreai-core" },
-    { name = "coreai-torch" },
-    { name = "scikit-learn", version = "1.9.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "scikit-learn", version = "1.10.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
-]
-
 [[package]]
 name = "coreai-torch"
 version = "0.4.4"
@@ -2911,7 +2903,7 @@ dependencies = [
 
 [package.optional-dependencies]
 coreai = [
-    { name = "coreai-opt", extra = ["coreai"] },
+    { name = "coreai-opt" },
     { name = "coreai-torch" },
 ]
 coreml = [
@@ -2947,7 +2939,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "coreai-opt", extras = ["coreai"], marker = "extra == 'coreai'", specifier = ">=0.5.0" },
+    { name = "coreai-opt", marker = "extra == 'coreai'", specifier = ">=0.5.0" },
     { name = "coreai-torch", marker = "extra == 'coreai'", specifier = ">=0.4.4" },
     { name = "coremltools", marker = "extra == 'coreml'", specifier = ">=9.0" },
     { name = "executorch", marker = "extra == 'executorch'", specifier = ">=1.5" },

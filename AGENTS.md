@@ -163,8 +163,12 @@ Runtime nuance:
   (Jupyter).
 - Core AI `--image-input` requires `--normalize`, RGB and batch 1. The runtime feeds PIL images as
   BGRA32 bytes (HWC); convert to contiguous NCHW RGB before normalization or torch.export can emit
-  unsupported `as_strided`. `--int8` (weight-only) and `--int4` (k-means palettization) use
-  `coreai-opt` with static batch, independently of `--half`. Capture the fp32 reference first.
+  unsupported `as_strided`. `--int8` (weight-only, static batch) uses `coreai-opt`, with or without
+  `--half`. Capture the fp32 reference first. Depend on plain `coreai-opt`: its `coreai` extra pins
+  exact coreai-core and coreai-torch versions. There is no `--int4`: 4-bit palettes kept pretrained
+  resnet18's top-1 on 1 of 24 photo crops (12 with one palette per channel, 21 with `--int8`), while
+  verification on random noise still passed. twins `--half --int8` is right on the CPU but wrong on
+  the macOS 27.2 GPU (cosine 0.71 to 0.98, so verification can pass).
 - For `openvino`, `--output` must be an `.xml` path (the `.bin` is written alongside); `--fp16`
   (default `True`) compresses weights via `ov.save_model(compress_to_fp16=...)`; `--dynamic-batch`
   sets the batch dim to `-1`; verification (`_verify_ir`) compiles the IR on the OpenVINO `CPU`

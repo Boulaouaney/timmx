@@ -264,11 +264,10 @@ uv run timmx export coreai resnet18 --pretrained --image-input --normalize \
   --output ./artifacts/resnet18_image.aimodel
 ```
 
-Weight compression via [coreai-opt](https://github.com/apple/coreai-optimization) is independent
-of `--half`: choose **one** of `--int8` (per-channel weight quantization) or `--int4` (4-bit
-k-means palettes, needs a C++ compiler on first use). Both require a static batch, need no
-calibration and leave unsupported layers uncompressed. Neither implies integer compute or a
-speedup. Check accuracy on your own images, especially for `--int4`.
+`--int8` quantizes the weights per channel with
+[coreai-opt](https://github.com/apple/coreai-optimization), with or without `--half`. It needs a
+static batch and no calibration data, and leaves unsupported layers as they are. Verification runs
+a single random input, so check accuracy on your own images.
 
 ```bash
 uv run timmx export coreai resnet18 --pretrained --half --int8 \

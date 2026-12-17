@@ -224,7 +224,6 @@ def test_export_coreai_normalize_softmax_matches_wrapped_pytorch(tmp_path: Path)
             {"image_input": True, "normalize": True, "in_chans": 1, "input_size": (1, 32, 32)},
             "3-channel",
         ),
-        ({"int4": True, "int8": True}, "mutually exclusive"),
         ({"int8": True, "dynamic_batch": True, "batch_size": 2}, "static batch"),
         ({"verify_compute_units": "neural-engine"}, "requires --half"),
     ],
@@ -249,11 +248,9 @@ def test_image_asset_verifies_against_rgb_reference(tmp_path, half):
     assert output.is_dir()
 
 
-@pytest.mark.parametrize("mode", ["int4", "int8"])
-def test_compressed_weights_are_packed(tmp_path, mode):
-    pytest.importorskip("coreai_opt")
-    output = tmp_path / f"{mode}.aimodel"
-    CoreAIBackend().create_command()(**_build_kwargs(output, half=True, **{mode: True}))
+def test_int8_weights_are_packed(tmp_path):
+    output = tmp_path / "int8.aimodel"
+    CoreAIBackend().create_command()(**_build_kwargs(output, half=True, int8=True))
     # Dense resnet18 fp16 weights alone take over 23 MB.
     assert sum(p.stat().st_size for p in output.rglob("*") if p.is_file()) < 15_000_000
 

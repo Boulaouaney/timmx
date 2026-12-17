@@ -110,13 +110,6 @@ class CoreAIBackend(ExportBackend):
                     "--int8", help="Quantize weights to per-channel int8 (no calibration)."
                 ),
             ] = False,
-            int4: Annotated[
-                bool,
-                typer.Option(
-                    "--int4",
-                    help="Compress weights with 4-bit k-means palettes (requires a C++ compiler).",
-                ),
-            ] = False,
             image_input: Annotated[
                 bool,
                 typer.Option(
@@ -146,10 +139,8 @@ class CoreAIBackend(ExportBackend):
                     "--dynamic-batch requires --batch-size >= 2 for stable symbolic shape capture."
                 )
 
-            if int4 and int8:
-                raise ConfigurationError("--int4 and --int8 are mutually exclusive.")
-            if (int4 or int8) and dynamic_batch:
-                raise ConfigurationError("Core AI weight compression requires a static batch.")
+            if int8 and dynamic_batch:
+                raise ConfigurationError("--int8 requires a static batch for Core AI.")
             if image_input and not normalize:
                 raise ConfigurationError("--image-input requires --normalize.")
             if image_input and batch_size != 1:
@@ -205,8 +196,8 @@ class CoreAIBackend(ExportBackend):
 
             def capture() -> torch.export.ExportedProgram:
                 capture_model = model
-                if int4 or int8:
-                    capture_model = _compress_weights(model, example_input, int4=int4)
+                if int8:
+                    capture_model = _quantize_weights(model, example_input)
                 if image_input:
                     capture_model = _ImageInput(capture_model, example_input.dtype)
                 program = capture_program(
@@ -270,27 +261,18 @@ def _import_coreai_torch() -> object:
     return coreai_torch
 
 
-def _compress_weights(
-    model: torch.nn.Module, example_input: torch.Tensor, *, int4: bool
-) -> torch.nn.Module:
-    """Finalize compressed weights as Core AI ops before torch.export capture."""
+def _quantize_weights(model: torch.nn.Module, example_input: torch.Tensor) -> torch.nn.Module:
+    """Finalize int8 weights as Core AI ops before torch.export capture."""
     try:
-        if int4:
-            from coreai_opt.palettization import KMeansPalettizer, KMeansPalettizerConfig
+        from coreai_opt.quantization import Quantizer, QuantizerConfig
 
-            optimizer = KMeansPalettizer(model, KMeansPalettizerConfig.presets.w4())
-        else:
-            from coreai_opt.quantization import Quantizer, QuantizerConfig
-
-            optimizer = Quantizer(model, QuantizerConfig.presets.w8())
-        optimizer.prepare((example_input,))
-        return optimizer.finalize()
+        quantizer = Quantizer(model, QuantizerConfig.presets.w8())
+        quantizer.prepare((example_input,))
+        return quantizer.finalize()
     except ImportError as exc:
-        raise ExportError(
-            "Core AI compression requires coreai-opt. Install 'timmx[coreai]'."
-        ) from exc
+        raise ExportError("Core AI --int8 requires coreai-opt. Install 'timmx[coreai]'.") from exc
     except Exception as exc:
-        raise ExportError(f"Core AI weight compression failed: {exc}") from exc
+        raise ExportError(f"Core AI weight quantization failed: {exc}") from exc
 
 
 def _set_fused_attn(model: torch.nn.Module, enabled: bool) -> None:
