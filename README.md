@@ -50,7 +50,7 @@ TensorRT requires CUDA and must be installed separately:
 pip install tensorrt  # Linux/Windows with CUDA only
 ```
 
-timmx requires `timm>=1.0.32` and `torch>=2.14`. Some extras have additional requirements.
+timmx requires `timm>=1.0.32` and `torch>=2.14,<2.16`. Some extras have additional requirements.
 
 - **LiteRT** supports Python 3.11–3.14 on Linux x86_64 and macOS arm64. Its dependency
   on `xdsl` currently limits fresh installs to torch 2.14.x and, if installed together,

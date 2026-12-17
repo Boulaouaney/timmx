@@ -126,8 +126,9 @@ Runtime nuance:
   which returns an already-optimized program (coreai-torch 0.4.3 removed `optimize()`). The decomp
   table matters: it keeps composite ops (SDPA, `instance_norm`, `pixel_shuffle`) intact for the
   runtime. `_adaptive_avg_pool2d()` overrides one entry: torch's own decomposition adds an
-  unsupported `as_strided` to 1x1 pooling of channels-last tensors (ConvNeXt, DaViT, MaxViT). `--dynamic-batch` requires `--batch-size >= 2` and then
-  accepts any batch size at runtime (no upper bound to plan for, unlike Core ML/ExecuTorch).
+  unsupported `as_strided` to 1x1 pooling of channels-last tensors (ConvNeXt, DaViT, MaxViT).
+  `--dynamic-batch` requires `--batch-size >= 2` and then accepts any batch size at runtime (no
+  upper bound to plan for, unlike Core ML/ExecuTorch).
   Verification is macOS-only — `coreai.runtime` is async (`await AIModel.load(path)`, then
   `await function({...})`), so it runs under `asyncio.run()`; conversion itself works on Linux, but
   loading an asset there fails with an opaque "No such file or directory", so off-Darwin `--verify`
@@ -295,13 +296,18 @@ Core dependencies (`timm`, `torch`, `typer`, `rich`, `numpy`) are in `[project.d
 deps are optional extras in `[project.optional-dependencies]`: `onnx`, `openvino`, `coreml`, `coreai`,
 `litert`, `ncnn`, `executorch`.
 TensorRT cannot be resolved cross-platform (CUDA-only wheels) so it is not an extra — users install it
-directly with `pip install tensorrt`. Core requires `timm>=1.0.32`, `torch>=2.14` and Python `>=3.11,<3.15`.
+directly with `pip install tensorrt`. Core requires `timm>=1.0.32`, `torch>=2.14,<2.16` and Python
+`>=3.11,<3.15`.
 
 Version policy: support only what CI tests. CI installs the committed `uv.lock`, which Dependabot
 refreshes weekly, so every dependency is tested at its latest resolvable version. The floors in
 `pyproject.toml` are the versions the last release's CI ran with (raise them at each release) and
-there are no upper bounds beyond those upstream forces. Never add version-conditional compatibility
-code: when an upstream release breaks a backend, fix forward or drop the backend.
+there are no upper bounds beyond those upstream forces. The one cap is `torch<2.16`: 2.16 removed
+TorchScript (`torch.jit.trace`/`script`/`save`/`load`), which `openvino`, `ncnn` (pnnx),
+`torchscript` and `coreml --source trace` use. OpenVINO can convert an `ExportedProgram` instead;
+the other three cannot work without it, so lifting the cap means dropping them.
+Never add version-conditional compatibility code: when an upstream release breaks a backend, fix
+forward or drop the backend.
 `[tool.uv] override-dependencies` lifts the `typing-extensions<4.13` cap from LiteRT's
 `xdsl==0.28.0` dependency for dev/CI only. Torch 2.15 needs `typing-extensions>=4.13`,
 so keep the torch and ExecuTorch floors compatible with 2.14 and 1.5 respectively until
