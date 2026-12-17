@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import platform
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -39,6 +40,16 @@ from timmx.export.types import Device
 # coreai-torch names the converted graph "main" unless told otherwise; the runtime looks it up
 # by that name.
 ENTRYPOINT = "main"
+
+# coreai-core 1.0.0 mistakes PyPI installs for dev builds and then uses its bundled runtime, which
+# cannot target the Neural Engine (apple/coreai-optimization#202). It reads this variable when
+# coreai is first imported, so a call inside the export would be too late for some callers.
+if (
+    platform.system() == "Darwin"
+    and int(platform.mac_ver()[0].split(".")[0]) >= 27
+    and "USE_LOCAL_COREAI" not in os.environ
+):
+    os.environ.setdefault("USE_OS_COREAI", "1")
 
 
 class ComputeUnits(StrEnum):
@@ -120,7 +131,8 @@ class CoreAIBackend(ExportBackend):
             verify_compute_units: Annotated[
                 ComputeUnits,
                 typer.Option(
-                    help="Verification only: use CPU or prefer GPU or Neural Engine. Auto requests the Neural Engine with --half, otherwise uses the runtime default."
+                    help="Verification only: use CPU or prefer GPU or Neural Engine. Auto requests "
+                    "the Neural Engine with --half, otherwise uses the runtime default."
                 ),
             ] = ComputeUnits.auto,
             verify: Annotated[
@@ -302,7 +314,8 @@ def _verification_options(units: ComputeUnits, half: bool) -> object | None:
             )
         if platform.system() == "Darwin":
             console.print(
-                "[dim]verify: using runtime default; compute preferences require macOS 27+ and USE_OS_COREAI=1[/dim]"
+                "[bold yellow]note:[/bold yellow] verifying without the Neural Engine, which needs "
+                "the macOS 27+ system runtime (set USE_OS_COREAI=1 before starting Python)."
             )
         return None
 

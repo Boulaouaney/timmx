@@ -246,11 +246,12 @@ uv run timmx export coreai vit_small_patch16_224 \
 `--verify-compute-units auto|cpu|gpu|neural-engine` only affects verification, not the saved
 asset. `cpu` is CPU-only; the GPU and Neural Engine settings are preferences, not guarantees.
 `neural-engine` requires `--half`. `auto` keeps the runtime default for float32 and requests
-the Neural Engine for float16 when supported. If the Python package picks its bundled runtime,
-set `USE_OS_COREAI=1` **before** Python starts to use the macOS 27+ system runtime:
+the Neural Engine for float16 when supported. Choosing units needs macOS 27+, where timmx selects
+the system runtime by setting `USE_OS_COREAI=1`. If your own code imports `coreai` before `timmx`,
+set it yourself before Python starts:
 
 ```bash
-USE_OS_COREAI=1 uv run timmx export coreai resnet18 --pretrained --half \
+uv run timmx export coreai resnet18 --pretrained --half \
   --verify-compute-units gpu --output ./artifacts/resnet18_gpu_check.aimodel
 ```
 

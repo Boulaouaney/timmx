@@ -156,9 +156,12 @@ Runtime nuance:
   with options: on an M1 (macOS 27.0 to 27.2, coreai-core 1.0.0b3) `AIModel.load(path)` without any
   fails in `aned` (`DoProgramCreate failed`, `0xe00002bd` on 27.0.1, `0xe00002e2` on 27.2, also
   after a reboot), while `SpecializationOptions.default()` (GPU) and the Neural Engine preference
-  both load them, and fp32 assets load fine without options. `_verification_options()` keeps this default for `--half`;
-  `--verify-compute-units cpu|gpu|neural-engine` requires the macOS 27+ system runtime (if uv
-  selects the bundled runtime, start with `USE_OS_COREAI=1`). GPU and NE are preferences.
+  both load them, and fp32 assets load fine without options. `_verification_options()` requests the
+  Neural Engine for `--half`; `--verify-compute-units cpu|gpu|neural-engine` requires the macOS 27+
+  system runtime. GPU and NE are preferences. coreai-core 1.0.0 looks itself up as `apple-coreai`,
+  so it takes every PyPI install for a dev build and picks its bundled runtime
+  (apple/coreai-optimization#202); `coreai_backend.py` therefore sets `USE_OS_COREAI=1` at import on
+  macOS 27+, before anything imports `coreai`.
   Verification runs `asyncio.run()` on a worker thread so it also works under a running event loop
   (Jupyter).
 - Core AI `--image-input` requires `--normalize`, RGB and batch 1. The runtime feeds PIL images as
