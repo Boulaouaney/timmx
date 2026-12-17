@@ -47,10 +47,11 @@ class LiteRTBackend(ExportBackend):
 
     def check_dependencies(self) -> DependencyStatus:
         missing = []
-        try:
-            import litert_torch  # noqa: F401
-        except ImportError:
-            missing.append("litert-torch")
+        for module in ("litert_torch", "litert_quantizer"):
+            try:
+                __import__(module)
+            except ImportError:
+                missing.append(module.replace("_", "-"))
         return DependencyStatus(
             available=not missing,
             missing_packages=missing,
@@ -273,17 +274,17 @@ def _prepare_pt2e_quantized_module(
 
 
 def _quantize_weights(output_path: Path, mode: LiteRTMode) -> None:
-    """Post-training weight quantization of a saved .tflite with ai-edge-quantizer.
+    """Post-training weight quantization of a saved .tflite with litert-quantizer.
 
     fp16 casts weights to float16 (dequantized at runtime); dynamic-int8 stores int8
     weights and quantizes activations on the fly. Neither needs calibration data.
     """
     try:
-        from ai_edge_quantizer import qtyping, quantizer, recipe
-        from ai_edge_quantizer.algorithm_manager import AlgorithmName
+        from litert_quantizer import qtyping, quantizer, recipe
+        from litert_quantizer.algorithm_manager import AlgorithmName
     except ImportError as exc:
         raise ExportError(
-            "ai-edge-quantizer is required for LiteRT fp16/dynamic-int8 export. "
+            "litert-quantizer is required for LiteRT fp16/dynamic-int8 export. "
             "Install with: pip install 'timmx[litert]'"
         ) from exc
 

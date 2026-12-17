@@ -1,4 +1,5 @@
 import copy
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -11,6 +12,15 @@ from timmx.export.litert_backend import LiteRTBackend
 
 pytest.importorskip("ai_edge_litert")
 from ai_edge_litert import interpreter as tfl_interpreter  # noqa: E402
+
+
+def test_reports_missing_quantizer(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Avoid partially importing LiteRT Torch while its quantizer is unavailable.
+    monkeypatch.setitem(sys.modules, "litert_torch", object())
+    monkeypatch.setitem(sys.modules, "litert_quantizer", None)
+    status = LiteRTBackend().check_dependencies()
+    assert not status.available
+    assert status.missing_packages == ["litert-quantizer"]
 
 
 class _ConvModel(torch.nn.Module):

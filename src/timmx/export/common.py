@@ -272,16 +272,23 @@ def verify_outputs(expected: torch.Tensor, actual: object, *, backend: str) -> N
     Compares a single output tensor (backends pass the first output); the cosine similarity is
     computed per sample over the flattened output and averaged over the batch.
     """
-    reference = expected.detach().float().cpu().flatten(1).numpy()
+    # Tiny logits can underflow when squared in float32. Adding a fixed epsilon
+    # to the norm product would also drive their cosine toward zero.
+    reference = expected.detach().cpu().double().flatten(1).numpy()
     try:
-        produced = np.asarray(actual, dtype=np.float32).reshape(reference.shape)
+        produced = np.asarray(actual, dtype=np.float64).reshape(reference.shape)
     except ValueError as exc:
         raise ExportError(
             f"{backend} output has {np.size(actual)} values, PyTorch has {reference.size}."
         ) from exc
 
-    norms = np.linalg.norm(reference, axis=1) * np.linalg.norm(produced, axis=1) + 1e-12
-    cosine = float(((reference * produced).sum(axis=1) / norms).mean())
+    ref_norm = np.linalg.norm(reference, axis=1)
+    out_norm = np.linalg.norm(produced, axis=1)
+    norms = ref_norm * out_norm
+    # Two zero vectors match. A zero vector paired with a nonzero one scores zero.
+    scores = ((ref_norm == 0) & (out_norm == 0)).astype(np.float64)
+    np.divide((reference * produced).sum(axis=1), norms, out=scores, where=norms != 0)
+    cosine = float(scores.mean())
     max_abs = float(np.abs(reference - produced).max())
     console.print(f"verify: cosine similarity {cosine:.4f}, max abs diff {max_abs:.3g} vs PyTorch")
     # `not >=` so a NaN cosine (inf/NaN in either output) fails too.
