@@ -27,7 +27,7 @@ dependencies = [
   "numpy",
   "rich",
   "timm>=1.0.32",
-  # 2.16 removed TorchScript, which the openvino, ncnn and torchscript backends need
+  # 2.16 removed TorchScript, which the ncnn and torchscript backends need
   "torch>=2.14,<2.16",
   "typer",
 ]

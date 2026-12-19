@@ -24,6 +24,8 @@ from timmx.export.common import (
     PretrainedOpt,
     SoftmaxOpt,
     StdOpt,
+    batch_dynamic_shapes,
+    capture_program,
     prepare_export,
     reference_output,
     verify_outputs,
@@ -102,11 +104,17 @@ class OpenVINOBackend(ExportBackend):
                 std=std,
             )
 
+            example_input = prep.example_input
+            if dynamic_batch and batch_size == 1:
+                # torch.export would fix a batch dimension of size 1
+                example_input = example_input.repeat(2, 1, 1, 1)
+            program = capture_program(
+                prep.model, example_input, dynamic_shapes=batch_dynamic_shapes(dynamic_batch)
+            )
+            # With any dynamic dimension, OpenVINO makes height and width dynamic too unless given
             shape = [-1 if dynamic_batch else batch_size, *prep.resolved_input_size]
             try:
-                ov_model = ov.convert_model(
-                    prep.model, example_input=prep.example_input, input=[shape]
-                )
+                ov_model = ov.convert_model(program, input=[shape])
                 ov_model.inputs[0].get_tensor().set_names({"input"})
                 ov_model.outputs[0].get_tensor().set_names({"output"})
             except Exception as exc:

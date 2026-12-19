@@ -175,13 +175,15 @@ Runtime nuance:
   verification on random noise still passed. twins `--half --int8` is right on the CPU but wrong on
   the macOS 27.2 GPU (cosine 0.71 to 0.98, so verification can pass).
 - For `openvino`, `--output` must be an `.xml` path (the `.bin` is written alongside); `--fp16`
-  (default `True`) compresses weights via `ov.save_model(compress_to_fp16=...)`; `--dynamic-batch`
-  sets the batch dim to `-1`; verification (`_verify_ir`) compiles the IR on the OpenVINO `CPU`
-  device with the platform default first and, if that diverges on a CPU whose default precision is
-  not f32 (f16 on Apple silicon, bf16 on AVX512_BF16/AMX x86), retries with
-  `INFERENCE_PRECISION_HINT=f32`; when only f32 passes it prints a note telling the user to set the
-  hint at load time (OpenVINO ignores the hint stored in the IR). convnext_tiny is the known case:
-  cosine -0.02 in f16, 1.0 in f32.
+  (default `True`) compresses weights via `ov.save_model(compress_to_fp16=...)`. Conversion is
+  `torch.export.export()` → `ov.convert_model()`, which needs the explicit `input=[shape]`: with any
+  dynamic dimension it otherwise makes height and width dynamic too. `--dynamic-batch` sets the batch
+  dim to `-1` and works with `--batch-size 1` (captured with two samples). Verification
+  (`_verify_ir`) compiles the IR on the OpenVINO `CPU` device with the platform default first and,
+  if that diverges on a CPU whose default precision is not f32 (f16 on Apple silicon, bf16 on
+  AVX512_BF16/AMX x86), retries with `INFERENCE_PRECISION_HINT=f32`; when only f32 passes it prints
+  a note telling the user to set the hint at load time (OpenVINO ignores the hint stored in the IR).
+  convnext_tiny is the known case: cosine -0.02 in f16, 1.0 in f32.
 - For `litert`, supported modes are `fp32`, `fp16`, `dynamic-int8`, and `int8`. `fp16` and
   `dynamic-int8` are post-training weight quantization of the saved `.tflite` via
   `litert-quantizer` (no calibration); `int8` is static PT2E quantization (per-channel by
@@ -302,9 +304,9 @@ Version policy: support only what CI tests. CI installs the committed `uv.lock`,
 refreshes weekly, so every dependency is tested at its latest resolvable version. The floors in
 `pyproject.toml` are the versions the last release's CI ran with (raise them at each release) and
 there are no upper bounds beyond those upstream forces. The one cap is `torch<2.16`: 2.16 removed
-TorchScript (`torch.jit.trace`/`script`/`save`/`load`), which `openvino`, `ncnn` (pnnx),
-`torchscript` and `coreml --source trace` use. OpenVINO can convert an `ExportedProgram` instead;
-the other three cannot work without it, so lifting the cap means dropping them.
+TorchScript (`torch.jit.trace`/`script`/`save`/`load`), which `ncnn` (pnnx), `torchscript` and
+`coreml --source trace` cannot work without, so lifting the cap means dropping them. ExecuTorch 1.6
+(`torch==2.15.0`) and LiteRT Torch 0.11.1 (`torch<2.16`) do not allow 2.16 yet either.
 Never add version-conditional compatibility code: when an upstream release breaks a backend, fix
 forward or drop the backend.
 `[tool.uv] override-dependencies` lifts the `typing-extensions<4.13` cap from LiteRT's
