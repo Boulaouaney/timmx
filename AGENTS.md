@@ -177,13 +177,14 @@ Runtime nuance:
 - For `openvino`, `--output` must be an `.xml` path (the `.bin` is written alongside); `--fp16`
   (default `True`) compresses weights via `ov.save_model(compress_to_fp16=...)`. Conversion is
   `torch.export.export()` → `ov.convert_model()`, which needs the explicit `input=[shape]`: with any
-  dynamic dimension it otherwise makes height and width dynamic too. `--dynamic-batch` sets the batch
-  dim to `-1` and works with `--batch-size 1` (captured with two samples). Verification
+  dynamic dimension it otherwise makes height and width dynamic too. `--dynamic-batch` sets the
+  batch dim to `-1` and works with `--batch-size 1` (captured with two samples). Verification
   (`_verify_ir`) compiles the IR on the OpenVINO `CPU` device with the platform default first and,
-  if that diverges on a CPU whose default precision is not f32 (f16 on Apple silicon, bf16 on
-  AVX512_BF16/AMX x86), retries with `INFERENCE_PRECISION_HINT=f32`; when only f32 passes it prints
-  a note telling the user to set the hint at load time (OpenVINO ignores the hint stored in the IR).
-  convnext_tiny is the known case: cosine -0.02 in f16, 1.0 in f32.
+  if that diverges or does not load on a CPU whose default precision is not f32 (f16 on Apple
+  silicon, bf16 on AVX512_BF16/AMX x86), retries with `INFERENCE_PRECISION_HINT=f32`; when only f32
+  passes it prints a note telling the user to set the hint at load time (OpenVINO ignores the hint
+  stored in the IR). Known cases on Apple silicon: convnext_tiny (cosine -0.02 in f16, 1.0 in f32)
+  and pretrained hiera_tiny (f16 does not load).
 - For `litert`, supported modes are `fp32`, `fp16`, `dynamic-int8`, and `int8`. `fp16` and
   `dynamic-int8` are post-training weight quantization of the saved `.tflite` via
   `litert-quantizer` (no calibration); `int8` is static PT2E quantization (per-channel by
