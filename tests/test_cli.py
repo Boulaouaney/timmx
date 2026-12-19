@@ -99,7 +99,6 @@ def test_export_coreml_help_shows_options() -> None:
     assert "--source" in _plain(result.output)
     assert "--half" in _plain(result.output)
     assert "--int8" in _plain(result.output)
-    assert "--int4" in _plain(result.output)
     assert "--normalize" in _plain(result.output)
     assert "--softmax" in _plain(result.output)
     assert "--mean" in _plain(result.output)

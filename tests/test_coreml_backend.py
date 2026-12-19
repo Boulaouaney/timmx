@@ -19,7 +19,6 @@ def _build_kwargs(
     compute_precision: str | None = None,
     half: bool = False,
     int8: bool = False,
-    int4: bool = False,
     normalize: bool = False,
     softmax: bool = False,
     mean: tuple[float, float, float] | None = None,
@@ -44,7 +43,6 @@ def _build_kwargs(
         "compute_precision": compute_precision,
         "half": half,
         "int8": int8,
-        "int4": int4,
         "normalize": normalize,
         "softmax": softmax,
         "mean": mean,
@@ -254,24 +252,13 @@ def test_torch_export_dynamic_batch_rejects_upper_bound_below_batch_size(
 
 
 def test_quantization_flags_are_mutually_exclusive(tmp_path: Path) -> None:
-    """Only one of --half, --int8, --int4 can be specified."""
+    """Only one of --half and --int8 can be specified."""
     output_path = tmp_path / "out.mlpackage"
     kwargs = _build_kwargs(output_path, half=True, int8=True)
 
     backend = CoreMLBackend()
     command = backend.create_command()
-    with pytest.raises(ConfigurationError, match="Only one of"):
-        command(**kwargs)
-
-
-def test_int4_rejects_neuralnetwork(tmp_path: Path) -> None:
-    """--int4 is only supported with --convert-to mlprogram."""
-    output_path = tmp_path / "out.mlmodel"
-    kwargs = _build_kwargs(output_path, convert_to="neuralnetwork", int4=True)
-
-    backend = CoreMLBackend()
-    command = backend.create_command()
-    with pytest.raises(ConfigurationError, match="--int4"):
+    with pytest.raises(ConfigurationError, match="mutually exclusive"):
         command(**kwargs)
 
 
@@ -320,16 +307,6 @@ def test_export_coreml_int8_mlprogram(tmp_path: Path) -> None:
     CoreMLBackend().create_command()(**kwargs)
     assert output_path.exists()
     assert "constexpr_affine_dequantize" in _mil_op_types(output_path)
-
-
-def test_export_coreml_int4_mlprogram(tmp_path: Path) -> None:
-    """--int4 with mlprogram palettizes weights to 4-bit."""
-    output_path = tmp_path / "resnet18_int4.mlpackage"
-    kwargs = _build_kwargs(output_path, compute_precision="float16", int4=True)
-
-    CoreMLBackend().create_command()(**kwargs)
-    assert output_path.exists()
-    assert "constexpr_lut_to_dense" in _mil_op_types(output_path)
 
 
 @pytest.mark.skipif(platform.system() != "Darwin", reason="Core ML inference needs macOS")

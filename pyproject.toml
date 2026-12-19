@@ -45,7 +45,7 @@ coreai = [
   "coreai-opt>=0.5.0",
   "coreai-torch>=0.4.4",
 ]
-coreml = ["coremltools>=9.0", "scikit-learn"]
+coreml = ["coremltools>=9.0"]
 executorch = ["executorch>=1.5"]
 litert = ["litert-quantizer>=0.12", "litert-torch>=0.11.1"]
 ncnn = ["ncnn", "pnnx"]
