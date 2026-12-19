@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 import torch
 
-from timmx.errors import ConfigurationError
+from timmx.errors import ConfigurationError, ExportError
 from timmx.export.common import create_timm_model, wrap_with_preprocessing
 from timmx.export.openvino_backend import OpenVINOBackend
 
@@ -127,7 +127,6 @@ def test_verify_uses_platform_default_when_it_matches(
 def test_verify_retries_in_f32_and_notes_when_default_precision_diverges(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    from timmx.errors import ExportError
     from timmx.export import openvino_backend
 
     configs = _spy_compile(monkeypatch)
@@ -148,10 +147,37 @@ def test_verify_retries_in_f32_and_notes_when_default_precision_diverges(
     assert "default is f16" in out
 
 
+@pytest.mark.parametrize("default_precision", ["f16", "f32"])
+def test_verify_retries_in_f32_when_default_precision_does_not_load(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    default_precision: str,
+) -> None:
+    original = ov.Core.compile_model
+
+    def fail_by_default(self, model, device_name=None, config=None):
+        if not config:
+            raise RuntimeError("could not create a primitive descriptor")
+        return original(self, model, device_name, config)
+
+    monkeypatch.setattr(ov.Core, "compile_model", fail_by_default)
+    monkeypatch.setattr(
+        ov.Core, "get_property", lambda self, device, name: getattr(ov.Type, default_precision)
+    )
+    export = OpenVINOBackend().create_command()
+    kwargs = _build_kwargs(tmp_path / "resnet18.xml")
+    if default_precision == "f32":
+        with pytest.raises(ExportError, match="primitive descriptor"):
+            export(**kwargs)
+    else:
+        export(**kwargs)
+        assert "only with INFERENCE_PRECISION_HINT=f32" in capsys.readouterr().out
+
+
 def test_verify_raises_when_f32_also_diverges(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from timmx.errors import ExportError
     from timmx.export import openvino_backend
 
     monkeypatch.setattr(ov.Core, "get_property", lambda self, device, name: ov.Type.f16)
